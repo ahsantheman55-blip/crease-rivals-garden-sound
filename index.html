@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crease Rivals Garden Sound</title>
+<link rel="icon" href="data:,">
+<style>
+body { font-family: sans-serif; margin: 1rem; line-height: 1.4; }
+button, select, input { font-size: 1.1rem; margin: 0.4rem 0; display: block; }
+button { min-height: 3rem; padding: 0.6rem 1rem; }
+</style>
+</head>
+<body>
+<h1>Crease Rivals Garden Sound</h1>
+<p>This is a playable garden sound test, not a replacement of the existing Crease Rivals game. The bearing-ball sound is a simulation.</p>
+
+<button id="play" type="button">Play ball</button>
+<p id="status" role="status" aria-live="polite">Ready. Tap Play ball.</p>
+
+<label for="bearing">Bearing-ball simulation
+<input id="bearing" type="checkbox" checked>
+</label>
+
+<label for="mode">Boundary mode</label>
+<select id="mode">
+<option value="old">Old mode, longer offside</option>
+<option value="new">New mode, kitchen extension</option>
+</select>
+
+<label for="vol">Bearing sound volume <span id="volVal">80</span></label>
+<input id="vol" type="range" min="0" max="100" value="80">
+
+<label for="intensity">Bounce intensity <span id="intVal">70</span></label>
+<input id="intensity" type="range" min="10" max="100" value="70">
+
+<label for="pace">Delivery pace <span id="paceVal">50</span></label>
+<input id="pace" type="range" min="10" max="100" value="50">
+
+<h2>Garden rules</h2>
+<p>The ball must bounce a foot before the stumps, or it is a no-ball. The bearing ball usually bounces twice. It does not clip a flagstone corner every time. Fast clips can skid low.</p>
+<p>Runs only count for straight hits past the bowler. The maximum is at wide long-on. Offside and leg-side hits score no runs.</p>
+<p>Offside, a clip means the ball stayed in. Silence means it cleared the fence and is out.</p>
+<p>The wicket is a big dustbin. Hitting the face is out. Hitting the leg-stump side, about a metre wide, is not out. Hitting the back is not out. Near an off-side corner, it is out either way. Blind players often cannot tell which part was hit.</p>
+<p>The leg-side throw is pitched about two metres outside leg stump, up the hill, and comes down the slope, sometimes with spin.</p>
+<p>Dismissals include bowled, caught off one bounce, an edge behind, too high over the bowler, into the allotments, and a leg hit more than twice.</p>
+
+<script>
+(function () {
+  var play = document.getElementById('play');
+  var status = document.getElementById('status');
+  var bearing = document.getElementById('bearing');
+  var mode = document.getElementById('mode');
+  var vol = document.getElementById('vol');
+  var intensity = document.getElementById('intensity');
+  var pace = document.getElementById('pace');
+  var audio = new Audio('bearing-simulation.mp3');
+  var ctx = null;
+
+  function save() {
+    localStorage.setItem('crgs', JSON.stringify({
+      bearing: bearing.checked,
+      mode: mode.value,
+      vol: vol.value,
+      intensity: intensity.value,
+      pace: pace.value
+    }));
+  }
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem('crgs') || '{}');
+      if (typeof s.bearing === 'boolean') bearing.checked = s.bearing;
+      if (s.mode) mode.value = s.mode;
+      if (s.vol) vol.value = s.vol;
+      if (s.intensity) intensity.value = s.intensity;
+      if (s.pace) pace.value = s.pace;
+    } catch (e) {}
+    document.getElementById('volVal').textContent = vol.value;
+    document.getElementById('intVal').textContent = intensity.value;
+    document.getElementById('paceVal').textContent = pace.value;
+  }
+  function speak(text) {
+    status.textContent = text;
+  }
+  function thud(scale) {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    var o = ctx.createOscillator();
+    var g = ctx.createGain();
+    o.frequency.value = 140;
+    g.gain.value = 0.15 * scale;
+    o.connect(g); g.connect(ctx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    o.stop(ctx.currentTime + 0.13);
+  }
+  function cornerTick() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    var o = ctx.createOscillator();
+    var g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.value = 1800;
+    g.gain.value = 0.05;
+    o.connect(g); g.connect(ctx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+    o.stop(ctx.currentTime + 0.06);
+  }
+  function bounce(n, clipped, skid) {
+    var scale = Number(intensity.value) / 100;
+    if (bearing.checked) {
+      audio.pause();
+      audio.currentTime = n === 1 ? 0.3 : 0.9;
+      audio.volume = Math.max(0, Math.min(1, (Number(vol.value) / 100) * (0.35 + 0.65 * scale)));
+      audio.play().catch(function () {});
+      setTimeout(function () { audio.pause(); }, n === 1 ? 550 : 700);
+    } else {
+      thud(scale);
+    }
+    if (clipped) cornerTick();
+    var words = 'Bounce ' + n + '.';
+    if (clipped) words += ' Clipped a flagstone corner.';
+    else words += ' Clean bounce.';
+    if (skid) words += ' It skids low.';
+    return words;
+  }
+
+  play.addEventListener('click', function () {
+    save();
+    var fast = Number(pace.value) >= 70;
+    var noBall = Math.random() < 0.12;
+    var clip1 = Math.random() < 0.35;
+    var clip2 = Math.random() < 0.28;
+    var modeName = mode.value === 'old' ? 'Old mode, longer offside.' : 'New mode, after the kitchen extension.';
+    speak('Bowler running in. ' + modeName);
+    var gap = 900 - Number(pace.value) * 4;
+    setTimeout(function () {
+      if (noBall) {
+        speak('No ball. It did not bounce a foot before the stumps.');
+        return;
+      }
+      var a = bounce(1, clip1, fast && clip1);
+      speak(a);
+      setTimeout(function () {
+        var b = bounce(2, clip2, fast && clip2);
+        speak(b + ' Two bounces.');
+      }, Math.max(450, gap));
+    }, Math.max(500, gap));
+  });
+
+  [bearing, mode, vol, intensity, pace].forEach(function (el) {
+    el.addEventListener('change', save);
+    el.addEventListener('input', function () {
+      document.getElementById('volVal').textContent = vol.value;
+      document.getElementById('intVal').textContent = intensity.value;
+      document.getElementById('paceVal').textContent = pace.value;
+    });
+  });
+  load();
+})();
+</script>
+</body>
+</html>
